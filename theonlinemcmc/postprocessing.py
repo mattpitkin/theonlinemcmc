@@ -1,4 +1,5 @@
 # define a function that performs the post-processing of the posterior values and creates a results page
+import html
 import sys
 
 import numpy as np
@@ -196,11 +197,12 @@ def postprocessing(postsamples, abscissa, abscissaname, data, email, outdir, evi
   </div>
 </div>
 
-<!-- include footer -->
-<?php
-$shareurl = "https://www.theonlinemcmc.com";
-include('../../footer.inc');
-?>
+<!-- footer -->
+<footer class="container-fluid bg-2 text-center">
+  <p class="footer"> &copy; Matthew Pitkin (2015), Catriona Marr (2018), Francis Webb (2019).
+  The code for this site is licensed under the <a style="color: #BD5D38" href="http://opensource.org/licenses/MIT">MIT license</a>.
+  It is available on <a style="color: #BD5D38" href="https://github.com/mattpitkin/theonlinemcmc">GitHub</a>.
+</p></footer>
 </div>
 </body>
 """
@@ -218,6 +220,10 @@ include('../../footer.inc');
         # if sigma has been fit for the Gaussian likelihood change the variable name
         if "sigma_gauss" in var:
             varnames[i] = "\\sigma_{\mathrm{gauss}}"  # convert to LaTeX
+
+    # HTML-escape the (user-derived) variable names before embedding them into
+    # the results page, so a crafted parameter name cannot inject markup/script
+    varnames = [html.escape(name) for name in varnames]
 
     # create triangle plot
 
@@ -337,8 +343,9 @@ include('../../footer.inc');
         '<img class="center-block bg-3" src="outdir/label_plot_with_data.png" width="60%">'
     )
 
-    # output page
-    ppfile = "index.php"
+    # output page as static HTML (not .php) so that user-derived content on the
+    # page is never executed as PHP by the web server
+    ppfile = "index.html"
     fp = open(ppfile, "w")
     fp.write(htmlpage.format(**fm))
     fp.close()
