@@ -21,6 +21,7 @@ mysql> GRANT ALL ON databasename.* TO 'username'@'localhost';
 import MySQLdb as mdb
 import os
 import json
+import re
 
 """
  add a row to the table containing some low level info just for use monitoring purposes.
@@ -57,14 +58,23 @@ def database_add_row(uid, mfunc, variables, nvars, success):
         "localhost", dbdata["user"], dbdata["password"], dbdata["database"]
     )
 
+    # The table name cannot be passed as a bound parameter, so validate it as a
+    # plain SQL identifier. It comes from trusted configuration, but this guards
+    # against an accidentally malformed value being interpolated into the query.
+    table = dbdata["table"]
+    if not re.match(r"^[A-Za-z0-9_]+$", table):
+        raise ValueError("Invalid table name in database configuration")
+
     with con:
         # add values into table
         cur = con.cursor()
 
-        # insert into row
+        # insert into row using bound parameters so the user-supplied values
+        # (uid, model function text, variable names) cannot alter the query
         cur.execute(
-            "INSERT INTO %s (uid, modelfunction, variables, nvariables, success) VALUES('%s', '%s', '%s', '%d', '%d')"
-            % (dbdata["table"], uid, mfunc, variables, nvars, sucvar)
+            "INSERT INTO {} (uid, modelfunction, variables, nvariables, success) "
+            "VALUES (%s, %s, %s, %s, %s)".format(table),
+            (uid, mfunc, variables, nvars, sucvar),
         )
         con.commit()
 
