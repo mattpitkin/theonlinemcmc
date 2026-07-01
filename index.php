@@ -42,11 +42,23 @@
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
   $resdir = 'results';
 
+  // Validate the user-supplied output directory identifier. It is a 32
+  // character hexadecimal UUID generated client-side. Rejecting anything else
+  // prevents path traversal (e.g. "../../..") and shell/command injection via
+  // this value, which is later used in filesystem paths and a shell command.
+  function tom_safe_outdir($resdir, $raw) {
+    if (!is_string($raw) || !preg_match('/^[a-f0-9]{32}$/i', $raw)) {
+      http_response_code(400);
+      die('Invalid output directory identifier');
+    }
+    return $resdir.'/'.$raw;
+  }
+
   if (!empty($_POST["pyfile"])) {
-    $outdir = $resdir.'/'.filter_var($_POST["outdir"], FILTER_SANITIZE_STRING);
+    $outdir = tom_safe_outdir($resdir, $_POST["outdir"]);
     $_SESSION["outdir"] = $outdir;
     if(!file_exists($outdir)){
-      mkdir($outdir, 0777, true);
+      mkdir($outdir, 0755, true);
     }
 
     $pyfile = $_POST["pyfile"];
@@ -55,9 +67,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
   }
 
   if (!empty($_POST["modelfile"])) {
-    $outdir = $resdir.'/'.filter_var($_POST["outdir"], FILTER_SANITIZE_STRING);
+    $outdir = tom_safe_outdir($resdir, $_POST["outdir"]);
     if(!file_exists($outdir)){
-      mkdir($outdir, 0777, true);
+      mkdir($outdir, 0755, true);
     }
 
     $modelfile = $_POST["modelfile"];
@@ -68,9 +80,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
   if(!empty($_POST["labelab"])){
     if ($_POST["labelab"] == "abscissafile"){
       // get directory and check if it exists
-      $outdirab = $resdir.'/'.filter_var($_POST["outdirab"], FILTER_SANITIZE_STRING);
+      $outdirab = tom_safe_outdir($resdir, $_POST["outdirab"]);
       if (!file_exists($outdirab)){
-        mkdir($outdirab, 0777, true);
+        mkdir($outdirab, 0755, true);
       }
 
       if ($_FILES["file"]["name"]){
@@ -82,9 +94,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
   // if abscissa values have been input output them to a file called abscissa_file.txt
   if (!empty($_POST["abscissa_data"])){
-    $outdir = $resdir.'/'.filter_var($_POST["outdir"], FILTER_SANITIZE_STRING);
+    $outdir = tom_safe_outdir($resdir, $_POST["outdir"]);
     if(!file_exists($outdir)){
-      mkdir($outdir, 0777, true);
+      mkdir($outdir, 0755, true);
     }
 
     file_put_contents($outdir.'/abscissa_file.txt', $_POST["abscissa_data"]);
@@ -92,9 +104,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
   // if input data values have been input output them to a file called data_file.txt
   if (!empty($_POST["input_data"])){
-    $outdir = $resdir.'/'.filter_var($_POST["outdir"], FILTER_SANITIZE_STRING);
+    $outdir = tom_safe_outdir($resdir, $_POST["outdir"]);
     if(!file_exists($outdir)){
-      mkdir($outdir, 0777, true);
+      mkdir($outdir, 0755, true);
     }
 
     file_put_contents($outdir.'/data_file.txt', $_POST["input_data"]);
@@ -103,9 +115,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
   if(!empty($_POST["labeldt"])){
     if ($_POST["labeldt"] == "datafile"){
       // get directory and check if it exists
-      $outdirdt = $resdir.'/'.filter_var($_POST["outdirdt"], FILTER_SANITIZE_STRING);
+      $outdirdt = tom_safe_outdir($resdir, $_POST["outdirdt"]);
       if (!file_exists($outdirdt)){
-        mkdir($outdirdt, 0777, true);
+        mkdir($outdirdt, 0755, true);
       }
 
       if ($_FILES["file"]["name"]){
@@ -117,20 +129,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
   // if input sigma values have been input output them to a file called sigma_file.txt
   if (!empty($_POST["sigma_data"])){
-    $outdir = $resdir.'/'.filter_var($_POST["outdir"], FILTER_SANITIZE_STRING);
+    $outdir = tom_safe_outdir($resdir, $_POST["outdir"]);
     if(!file_exists($outdir)){
-      mkdir($outdir, 0777, true);
+      mkdir($outdir, 0755, true);
     }
 
     file_put_contents($outdir.'/sigma_file.txt', $_POST["sigma_data"]);
   }
 
   if(!empty($_POST["labelsi"])){
-    if (filter_var($_POST["labelsi"], FILTER_SANITIZE_STRING) == "sigmafile"){
+    if ($_POST["labelsi"] == "sigmafile"){
       // get directory and check if it exists
-      $outdirsi = $resdir.'/'.filter_var($_POST["outdirsi"], FILTER_SANITIZE_STRING);
+      $outdirsi = tom_safe_outdir($resdir, $_POST["outdirsi"]);
       if (!file_exists($outdirsi)){
-        mkdir($outdirsi, 0777, true);
+        mkdir($outdirsi, 0755, true);
       }
 
       if ($_FILES["file"]["name"]){
@@ -144,10 +156,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
   if(!empty($_POST['runcode'])){
     $errfile = 'err_code.txt';
     $pycommand = 'pyfile.py';
-    $pid = shell_exec(sprintf('cd %s; $THEONLINEMCMCPYTHON %s > %s 2>&1 & echo $!', $outdir, $pycommand, $errfile));
+    // $outdir is already validated by tom_safe_outdir(); escapeshellarg is
+    // applied as defence in depth. $THEONLINEMCMCPYTHON is intentionally left
+    // unquoted so the shell expands the environment variable.
+    $pid = shell_exec(sprintf('cd %s && $THEONLINEMCMCPYTHON %s > %s 2>&1 & echo $!', escapeshellarg($outdir), escapeshellarg($pycommand), escapeshellarg($errfile)));
   }
 
-  header('Location: https://'.$_SERVER['SERVER_NAME'].'/submitted.php');
+  // Use a relative redirect so the Location header cannot be influenced by a
+  // client-supplied Host header (avoids header injection / open redirect).
+  header('Location: /submitted.php');
   die();
 }
 ?>
